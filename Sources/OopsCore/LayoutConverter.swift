@@ -226,12 +226,16 @@ public enum LayoutConverter {
         // Pieces of pure punctuation ("rfr [") do not count as bystanders: the
         // phrase then has a single lettered word, and it was pointed at just as
         // a lone word would be.
-        let singleWord = single || runs.filter { !$0.isSpace && !$0.letterKeysOnly }.count == 1
+        let lettersOutside = runs.filter { !$0.isSpace && !$0.letterKeysOnly }.count
+        let singleWord = single || lettersOutside == 1
         if smart {
-            for run in runs where !run.isSpace && run.to != nil && !run.convert
-                && !run.isProtected && !run.letterKeysOnly
-                && (run.gain > 0 || isOneLetter(run.text))
-                && (singleWord || hasConvertedNeighbour(runs, run)) {
+            for run in runs {
+                if run.isSpace || run.to == nil || run.convert { continue }
+                if run.isProtected || run.letterKeysOnly { continue }
+                // The bare threshold, with no margin — plus the one-letter word,
+                // which the model cannot rate at all.
+                guard run.gain > 0 || isOneLetter(run.text) else { continue }
+                guard singleWord || hasConvertedNeighbour(runs, run) else { continue }
                 run.convert = true
             }
         }
