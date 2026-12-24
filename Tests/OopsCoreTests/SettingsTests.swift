@@ -268,3 +268,34 @@ final class KeyClassifierTests: XCTestCase {
                        .reset)
     }
 }
+
+final class ModelCatalogTests: XCTestCase {
+
+    func testOnlyHTTPSFromTheClosedListIsTrusted() {
+        XCTAssertTrue(ModelCatalog.isTrusted("https://huggingface.co/x/y.bin"))
+        XCTAssertTrue(ModelCatalog.isTrusted("https://cdn-lfs.huggingface.co/x"))
+        // A subdomain of a trusted host is trusted; a host that merely ends in
+        // the same letters is not.
+        XCTAssertFalse(ModelCatalog.isTrusted("https://huggingface.co.evil.test/x"))
+        XCTAssertFalse(ModelCatalog.isTrusted("http://huggingface.co/x"))
+        XCTAssertFalse(ModelCatalog.isTrusted("https://example.com/x"))
+        XCTAssertFalse(ModelCatalog.isTrusted("file:///etc/passwd"))
+        XCTAssertFalse(ModelCatalog.isTrusted("not a url at all"))
+    }
+
+    func testAFileWithNoMeasuredChecksumIsNotFetched() {
+        // A checksum cannot be invented or taken from the same answer as the
+        // file. Until it is measured, the download refuses rather than
+        // installing something it cannot verify.
+        XCTAssertFalse(ModelCatalog.isVerifiable(ModelCatalog.voice),
+                       "the checksum is still empty — measure it before shipping")
+
+        let measured = ModelPackage(id: "x", displayName: "x", files: [
+            ModelFile(name: "a.bin",
+                      url: "https://huggingface.co/a.bin",
+                      sha256: String(repeating: "a", count: 64),
+                      size: 10)
+        ])
+        XCTAssertTrue(ModelCatalog.isVerifiable(measured))
+    }
+}

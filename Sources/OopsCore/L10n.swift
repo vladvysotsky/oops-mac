@@ -43,6 +43,11 @@ public enum L10n {
 
     /// The same, with `{0}`, `{1}`… replaced.
     public static func t(_ key: String, _ arguments: CustomStringConvertible...) -> String {
+        t(key, arguments: arguments)
+    }
+
+    /// The same, for a caller that already holds the arguments in an array.
+    public static func t(_ key: String, arguments: [CustomStringConvertible]) -> String {
         var text = t(key)
         for (index, argument) in arguments.enumerated() {
             text = text.replacingOccurrences(of: "{\(index)}", with: argument.description)
