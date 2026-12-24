@@ -2,23 +2,44 @@ import Foundation
 
 /// What needs to happen to the text on screen.
 ///
-/// The case is `nothing` rather than `none` on purpose — see the note on
+/// The empty case is `nothing` rather than `none` on purpose — see the note on
 /// `LayoutDirection`.
 public struct Edit: Equatable {
     /// How many characters to remove with Backspace.
     public let eraseCount: Int
     /// What to type in their place.
     public let text: String
-    /// Which way to switch the system input source (layout steps only).
-    public let direction: LayoutDirection
+    /// Which input source to switch the system to; nil — do not switch.
+    public let switchTo: KeyboardLayout?
     /// What the typing buffer must become afterwards.
     public let newBufferContent: String
 
+    public init(eraseCount: Int, text: String, switchTo: KeyboardLayout?, newBufferContent: String) {
+        self.eraseCount = eraseCount
+        self.text = text
+        self.switchTo = switchTo
+        self.newBufferContent = newBufferContent
+    }
+
     public var isEmpty: Bool { eraseCount == 0 && text.isEmpty }
 
+    /// The same thing in terms of the built-in RU/EN pair, for the tests and for
+    /// callers that only care about the side.
+    public var direction: LayoutDirection {
+        guard let switchTo else { return .unchanged }
+        return switchTo.language == "en" ? .toEnglish : .toRussian
+    }
+
     public static let nothing = Edit(
-        eraseCount: 0, text: "", direction: .unchanged, newBufferContent: ""
+        eraseCount: 0, text: "", switchTo: nil, newBufferContent: ""
     )
+
+    public static func == (lhs: Edit, rhs: Edit) -> Bool {
+        lhs.eraseCount == rhs.eraseCount
+            && lhs.text == rhs.text
+            && lhs.switchTo == rhs.switchTo
+            && lhs.newBufferContent == rhs.newBufferContent
+    }
 }
 
 /// The expanding-scope model.
@@ -55,6 +76,12 @@ public final class ScopeEditor {
     // run on the main one.
     private let lock = NSLock()
     private var original = ""
+
+    /// What we typed on the last step. If the buffer is still exactly that, the
+    /// user typed nothing after our edit, and the next press obviously continues
+    /// the same scope, however long they took.
+    private var lastEmitted = ""
+
     private var lastPress = Date.distantPast
     private var step = 0                // 0 — no session, 1 — last word, 2 — everything
     private var kind = Kind.none
@@ -82,15 +109,31 @@ public final class ScopeEditor {
         kind = .none
         step = 0
         original = ""
+        lastEmitted = ""
     }
 
     private func next(kind requestedKind: Kind, buffer: String, now: Date) -> Edit {
         lock.lock()
         defer { lock.unlock() }
 
+        // The scope continues by CONTENT, not only by the clock.
+        //
+        // Otherwise this happened: a person presses the hotkey, LOOKS at the
+        // result, presses again — and the two seconds are gone. A new session
+        // began, took the last word we had just fixed, and dutifully put it
+        // back. The second press was wasted and reaching the goal took three.
+        //
+        // If the buffer is exactly what we left behind, nothing was typed after
+        // our edit — this is a continuation, not a new beginning. If something
+        // was typed, the buffer differs and the session starts over, as it should.
+        //
+        // The `step < 2` guard keeps the old way of undoing an edit: once the
+        // scope is fully expanded, a press after the window starts a new session
+        // and converts the last word back.
         let continuing = kind == requestedKind
             && step > 0
-            && now.timeIntervalSince(lastPress) <= expandWindow
+            && (now.timeIntervalSince(lastPress) <= expandWindow
+                || (step < 2 && buffer == lastEmitted))
 
         if !continuing {
             // A new session: freeze whatever is in the buffer as the reference.
@@ -123,17 +166,17 @@ public final class ScopeEditor {
         }
 
         lastPress = now
-        step = nextStep
+        self.step = nextStep
 
         let characters = Array(original)
         let scope = String(characters[scopeStart...])
 
         let converted: String
-        var direction = LayoutDirection.unchanged
+        var target: KeyboardLayout?
         if requestedKind == .layout {
-            let result = LayoutConverter.autoConvert(scope)
+            let result = LayoutConverter.convert(scope)
             converted = result.result
-            direction = result.direction
+            target = result.target
         } else {
             converted = ScopeEditor.toggleCase(scope)
         }
@@ -148,11 +191,12 @@ public final class ScopeEditor {
 
         let eraseCount = characters.count - scopeStart
         let newBuffer = String(characters[..<scopeStart]) + converted
+        lastEmitted = newBuffer
 
         return Edit(
             eraseCount: eraseCount,
             text: converted,
-            direction: direction,
+            switchTo: target,
             newBufferContent: newBuffer
         )
     }

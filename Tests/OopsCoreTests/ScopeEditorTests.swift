@@ -49,19 +49,43 @@ final class ScopeEditorTests: XCTestCase {
         XCTAssertTrue(third.isEmpty)
     }
 
-    func testPressAfterTheWindowExpiresStartsANewScopeAtTheLastWord() {
+    func testSlowSecondPressContinuesInsteadOfUndoingTheFirst() {
+        // Regression and a user complaint: a person presses, LOOKS at the
+        // result, presses again — and the two-second window is already gone.
+        // A new session used to begin, take the last word we had just fixed and
+        // put it back: the second press was wasted and reaching the goal took
+        // three.
+        //
+        // If nothing was typed after our edit, the buffer is exactly what we
+        // left behind — that is a continuation, however long it took.
         let editor = ScopeEditor()
         editor.expandWindow = 2
 
         let first = editor.nextLayoutStep(buffer: "ghbdtn rfr ltkf", now: t0)
         XCTAssertEqual(first.text, "дела")
 
-        // More than the window has passed — the last word again, of the new text.
         let later = editor.nextLayoutStep(
             buffer: first.newBufferContent, now: t0.addingTimeInterval(5)
         )
-        XCTAssertEqual(later.text, "ltkf")   // "дела" back to EN
-        XCTAssertEqual(later.eraseCount, 4)
+        XCTAssertEqual(later.text, "привет как дела")
+    }
+
+    func testTypingAfterOurEditStartsAFreshScope() {
+        // The other side: the buffer differs from what we left behind, so the
+        // person typed something and the scope starts over.
+        let editor = ScopeEditor()
+        editor.expandWindow = 2
+
+        let first = editor.nextLayoutStep(buffer: "ghbdtn rfr ltkf", now: t0)
+        XCTAssertEqual(first.text, "дела")
+
+        // "ytn", not "tot": "tot" is a real English word and the language model
+        // leaves it alone, entirely correctly. This test is about the scope, not
+        // about the choice of words.
+        let typedMore = first.newBufferContent + " ytn"
+        let next = editor.nextLayoutStep(buffer: typedMore, now: t0.addingTimeInterval(5))
+        XCTAssertEqual(next.text, "нет")          // one last word again
+        XCTAssertEqual(next.eraseCount, 3)
     }
 
     func testExpandingBeyondTheWordCountDoesNothingMore() {
@@ -155,7 +179,9 @@ final class ScopeEditorTests: XCTestCase {
         ).isEmpty)
 
         // …but the countdown runs from the last EFFECTIVE step (0.3 s), so two
-        // seconds after that a new session begins.
+        // seconds after that a new session begins. The content rule does not
+        // keep a fully expanded scope alive — that is the `step < 2` guard, and
+        // it is what still allows an edit to be undone.
         let again = editor.nextCaseStep(
             buffer: second.newBufferContent, now: t0.addingTimeInterval(2.4)
         )
@@ -167,6 +193,24 @@ final class ScopeEditorTests: XCTestCase {
         XCTAssertEqual(ScopeEditor.toggleCase("hello"), "HELLO")
         XCTAssertEqual(ScopeEditor.toggleCase("Привет Мир"), "привет мир")
         XCTAssertEqual(ScopeEditor.toggleCase("привет мир"), "ПРИВЕТ МИР")
+    }
+
+    func testMixedLayoutTextSendsEachWordItsOwnWay() {
+        // User complaint: some words were typed in the English layout instead of
+        // Russian, the last one the other way round. With one direction for the
+        // whole piece the majority of letters won and the Cyrillic word stayed
+        // as it was.
+        let editor = ScopeEditor()
+        let typed = "Z djn [jxe gjckfnm уьфшд"
+
+        let first = editor.nextLayoutStep(buffer: typed, now: t0)
+        XCTAssertEqual(first.text, "email")        // the last word — RU→EN
+
+        let second = editor.nextLayoutStep(
+            buffer: first.newBufferContent, now: t0.addingTimeInterval(0.3)
+        )
+        XCTAssertEqual(second.text, "Я вот хочу послать email")
+        XCTAssertEqual(second.eraseCount, typed.count)
     }
 
     func testConversionPreservesLengthSoTheEraseCountStaysCorrect() {
