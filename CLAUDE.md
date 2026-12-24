@@ -247,6 +247,13 @@ only kind worth writing down.
 - **A pause stops a running dictation.** The voice chord is not heard while
   paused, so nothing else could stop it.
 
+- **A chord fires its own subset on the way in.** ⌃⌘ is the layout and ⌃⌥⌘ is
+  translation, so pressing ⌃, then ⌘, then ⌥ fixes the layout before it
+  translates anything. Windows behaves the same way for the same reason — a
+  chord is matched on the key that completes it — and the defaults are chosen so
+  that ⌘ comes last, which is also how people hold them. Worth knowing before
+  reading it as a bug.
+
 - **There is no macOS equivalent of the Windows conflict check.** There,
   `RegisterHotKey` returning `ERROR_HOTKEY_ALREADY_REGISTERED` gives a definite
   answer for shortcuts registered the same way. Here nothing reports that, so

@@ -149,7 +149,7 @@ public enum LayoutConverter {
 
         let words = runs.filter { !$0.isSpace }
         let single = words.count == 1
-        let lettered = words.filter { $0.text.contains(where: { $0.isLetter }) }
+        let lettered = words.filter { word in word.text.contains(where: { $0.isLetter }) }
         // Everything typed in capitals is CapsLock, not abbreviations:
         // "GHBDTN RFR LTKF" has to become "ПРИВЕТ КАК ДЕЛА".
         let capsScope = !lettered.isEmpty && lettered.allSatisfy { isAllCaps($0.text) }

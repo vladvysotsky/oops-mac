@@ -89,6 +89,18 @@ final class Controller: ObservableObject {
         engine.apply(settings: settings, pair: pair)
         monitor.apply(settings: settings)
         sender.characterByCharacter = settings.charByCharTyping
+
+        // The language and the appearance apply on the spot. SwiftUI asks for
+        // every string again when the settings change, so a window already on
+        // screen switches language with them — on Windows the texts live inside
+        // already-created controls and the window has to be rebuilt by hand.
+        L10n.configure(language: settings.language,
+                       systemLanguage: Locale.preferredLanguages.first ?? "en")
+        switch settings.theme {
+        case "light": NSApp?.appearance = NSAppearance(named: .aqua)
+        case "dark": NSApp?.appearance = NSAppearance(named: .darkAqua)
+        default: NSApp?.appearance = nil
+        }
         Log.isEnabled = settings.verboseLog
         TextReplacer.timeoutMessage = L10n.t("replace.err.timeout")
         isEnabled = settings.enabled
