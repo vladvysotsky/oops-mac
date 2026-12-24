@@ -59,9 +59,7 @@ struct MenuBarContent: View {
                 Button(L10n.t("menu.update")) { controller.checkForUpdates(announce: true) }
             }
             Button(L10n.t("menu.news")) { Windows.shared.openWhatsNew() }
-            Button(L10n.t("menu.feedback")) {
-                if let url = URL(string: AppInfo.issuesURL) { NSWorkspace.shared.open(url) }
-            }
+            Button(L10n.t("menu.feedback")) { Feedback.open() }
             Button(L10n.t("menu.about")) { Windows.shared.openAbout() }
 
             Divider()

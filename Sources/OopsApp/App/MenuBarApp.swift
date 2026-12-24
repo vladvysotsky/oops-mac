@@ -42,6 +42,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Notice.crash(exception)
         }
 
+        // Two copies mean two taps on the same keyboard, and every rewrite
+        // happens twice.
+        guard SingleInstance.claim() else {
+            NSApp.terminate(nil)
+            return
+        }
+
         let controller = Controller.shared
         controller.start()
 
