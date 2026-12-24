@@ -79,7 +79,7 @@ final class Controller: ObservableObject {
     func applySettings() {
         var pair = LayoutPair.builtIn
         let installed = inputSources.installed()
-        layoutSignature = installed.map { $0.id }.joined(separator: "|")
+        layoutSignature = inputSources.signature()
         if let chosen = LayoutPair.choose(installed: installed,
                                           firstId: settings.layoutFirst,
                                           secondId: settings.layoutSecond) {
@@ -92,16 +92,20 @@ final class Controller: ObservableObject {
         Log.isEnabled = settings.verboseLog
         TextReplacer.timeoutMessage = L10n.t("replace.err.timeout")
         isEnabled = settings.enabled
+        // Both switches feed the same flag: a program told to be off must be off
+        // from the first keystroke after it was loaded, not from the next launch.
+        monitor.paused = !settings.enabled || pausedUntil != nil
     }
 
     /// Layouts are added and removed without the program being restarted, so the
     /// pair is rebuilt whenever the installed set has changed. Checked before a
     /// conversion rather than on a timer: it costs a list walk, and only then.
     private func refreshPairIfNeeded() {
-        let installed = inputSources.installed()
-        let signature = installed.map { $0.id }.joined(separator: "|")
+        // The cheap check first: the list of ids, with no key maps built.
+        let signature = inputSources.signature()
         guard signature != layoutSignature else { return }
         layoutSignature = signature
+        let installed = inputSources.installed()
         if let pair = LayoutPair.choose(installed: installed,
                                         firstId: settings.layoutFirst,
                                         secondId: settings.layoutSecond) {
@@ -187,6 +191,25 @@ final class Controller: ObservableObject {
                 self.installTap()
             }
         }
+    }
+
+    /// Taking everything down in order, on the way out.
+    ///
+    /// The Windows version learned this the hard way: quitting the wrong way
+    /// left the process alive holding its libraries, and an installer stuck on a
+    /// locked file. Here the order matters for one reason — the tap lives on
+    /// another thread, and that thread has to be let go before the process does.
+    func shutdown() {
+        dictation.stop(discard: true)
+        watchdog?.invalidate()
+        updateTimer?.invalidate()
+        pauseTimer?.invalidate()
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        mouseMonitor = nil
+        tracker.stop()
+        tap?.uninstall()
+        tap = nil
+        Log.write("stopped")
     }
 
     // MARK: - Enabled, paused
@@ -458,7 +481,7 @@ extension Controller: KeyboardMonitorDelegate {
     }
 
     func probe(keyCode: UInt16, modifiers: String, matched: HotkeyAction?) {
-        let text = matched.map { L10n.t("settings.probe.match", L10n.t("hotkey.\($0.rawValue)")) }
+        let text = matched.map { L10n.t("settings.probe.match", L10n.t($0.titleKey)) }
             ?? L10n.t("settings.probe.noMatch")
         let line = "\(modifiers) \(KeyCode.name(keyCode)) — \(text)"
         DispatchQueue.main.async { [weak self] in

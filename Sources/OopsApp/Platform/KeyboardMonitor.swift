@@ -5,6 +5,19 @@ import OopsCore
 /// Which of the program's actions a shortcut asks for.
 enum HotkeyAction: String, CaseIterable {
     case layout, letterCase, translate, voice, replace, snippets
+
+    /// The localisation key for the action's name. Not the raw value: the case is
+    /// `letterCase` because `case` is a keyword, and the string is "hotkey.case".
+    var titleKey: String {
+        switch self {
+        case .layout: return "hotkey.layout"
+        case .letterCase: return "hotkey.case"
+        case .translate: return "hotkey.translate"
+        case .voice: return "hotkey.voice"
+        case .replace: return "hotkey.replace"
+        case .snippets: return "hotkey.snippets"
+        }
+    }
 }
 
 /// What the keyboard monitor needs from the application. **Every method here

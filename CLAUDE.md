@@ -247,6 +247,18 @@ only kind worth writing down.
 - **A pause stops a running dictation.** The voice chord is not heard while
   paused, so nothing else could stop it.
 
+- **There is no macOS equivalent of the Windows conflict check.** There,
+  `RegisterHotKey` returning `ERROR_HOTKEY_ALREADY_REGISTERED` gives a definite
+  answer for shortcuts registered the same way. Here nothing reports that, so
+  the probe card in the settings is the whole answer: it shows what actually
+  reached the program and whether it matched. A silent shortcut is otherwise
+  indistinguishable from a broken program.
+
+- **Quitting takes the tap down first.** It lives on another thread, and that
+  thread has to be let go before the process is. On Windows the equivalent
+  mistake left the process alive holding its libraries and an installer stuck on
+  a locked file.
+
 ## Git
 
 - Commit messages, pull request titles and descriptions are written in English.

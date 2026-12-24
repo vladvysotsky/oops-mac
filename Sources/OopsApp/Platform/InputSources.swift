@@ -36,10 +36,18 @@ final class InputSources {
         return layouts
     }
 
-    /// A signature of the installed set. Layouts get added and removed without
-    /// the program being restarted, and the pair has to be rebuilt when they do.
+    /// A signature of the installed set, read WITHOUT building any key maps.
+    ///
+    /// This is checked before every conversion — layouts get added and removed
+    /// without the program being restarted — so it must cost a list walk and
+    /// nothing more. Building the maps means `UCKeyTranslate` for every key of
+    /// every layout, and that has no business on the hotkey path.
     func signature() -> String {
-        installed().map { $0.id }.joined(separator: "|")
+        let filter = [kTISPropertyInputSourceCategory as String: kTISCategoryKeyboardInputSource as String]
+        guard let list = TISCreateInputSourceList(filter as CFDictionary, false)?
+            .takeRetainedValue() as? [TISInputSource] else { return "" }
+        return list.compactMap { selectable($0) ? string($0, kTISPropertyInputSourceID) : nil }
+            .joined(separator: "|")
     }
 
     /// The input source in use right now.

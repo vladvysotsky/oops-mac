@@ -11,6 +11,8 @@ struct SettingsView: View {
 
     @EnvironmentObject private var controller: Controller
     @State var tab: Windows.SettingsTab
+    @State private var downloading = false
+    @State private var progress: Double = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -181,14 +183,51 @@ struct SettingsView: View {
             Stepper(L10n.t("settings.voice.max") + ": "
                     + L10n.t("settings.seconds", controller.settings.voiceMaxSeconds),
                     value: binding(\.voiceMaxSeconds), in: 10...600, step: 10)
+            voiceModel
+        }
+    }
+
+    /// The model: half a gigabyte, so it is fetched on a click and never behind
+    /// anybody's back. The checksum is measured, not invented, so until it is
+    /// filled in the store refuses — and says which of the two things is missing
+    /// rather than failing like a broken shortcut.
+    private var voiceModel: some View {
+        VStack(alignment: .leading, spacing: 6) {
             if let refusal = controller.dictationRefusalKey {
                 Text(L10n.t(refusal))
                     .font(.caption).foregroundStyle(.orange)
+                if refusal == "voice.err.noModel" {
+                    HStack(spacing: 10) {
+                        Button(L10n.t("voice.model.download", "488 MB")) { downloadModel() }
+                            .disabled(downloading)
+                        if downloading {
+                            Text(L10n.t("voice.model.progress", Int(progress * 100)))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
             } else {
                 Text(L10n.t("voice.model.ready"))
                     .font(.caption).foregroundStyle(.secondary)
+                Button(L10n.t("voice.model.remove")) {
+                    ModelStore.remove(ModelCatalog.voice)
+                }
             }
         }
+    }
+
+    private func downloadModel() {
+        downloading = true
+        progress = 0
+        ModelStore.shared.ensure(ModelCatalog.voice, progress: { update in
+            DispatchQueue.main.async { progress = update.fraction }
+        }, completion: { result in
+            downloading = false
+            if case .failure(let failure) = result {
+                Notice.warn(title: L10n.t("settings.voice"),
+                            body: failure.errorDescription ?? "\(failure)")
+            }
+        })
     }
 
     /// The pair is shown from two installed layouts up. With two there is nothing
